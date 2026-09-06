@@ -1,0 +1,6 @@
+# Ejecutables compilados localmente (cada quien genera el suyo con build.ps1)
+*.exe
+
+# Logs de robocopy generados al usar el programa
+robocopy_log.txt
+*.log
