@@ -173,13 +173,17 @@ function Add-TextRow {
 }
 
 function Add-AttrRow {
-    param($Parent, [ref]$Y, [string]$Name, [string]$LabelText, [string[]]$Letters, [string[]]$DefaultChecked = @())
+    param($Parent, [ref]$Y, [string]$Name, [string]$LabelText, [string[]]$Letters, [string[]]$DefaultChecked = @(), [hashtable]$LetterMeaning = @{})
     $l = New-Object System.Windows.Forms.Label
     $l.AutoSize = $false
     $l.Text = $LabelText
     $l.Location = New-Object System.Drawing.Point(15, $Y.Value)
-    $l.Size = New-Object System.Drawing.Size(500, 76)
+    $l.Size = New-Object System.Drawing.Size(500, 36)
     $Parent.Controls.Add($l)
+    if ($LetterMeaning.Count -gt 0) {
+        $legend = ($Letters | ForEach-Object { "$_ = $($LetterMeaning[$_])" }) -join "`n"
+        $script:tooltip.SetToolTip($l, $legend)
+    }
     $x = 520
     $boxes = @{}
     foreach ($letter in $Letters) {
@@ -189,13 +193,38 @@ function Add-AttrRow {
         $cb.Location = New-Object System.Drawing.Point($x, ($Y.Value + 2))
         $cb.Size = New-Object System.Drawing.Size(44, 28)
         $cb.Checked = ($DefaultChecked -contains $letter)
+        if ($LetterMeaning.ContainsKey($letter)) {
+            $script:tooltip.SetToolTip($cb, "$letter = $($LetterMeaning[$letter])")
+        }
         $Parent.Controls.Add($cb)
         $boxes[$letter] = $cb
         $x += 44
     }
     $script:ctrl[$Name] = $boxes
-    $Y.Value += 80
+    $Y.Value += 44
 }
+
+# Significado de cada letra, usado como tooltip individual en las filas de atributos
+$script:copyLetterMeaning = @{
+    D = 'Datos: el contenido del archivo'
+    A = 'Atributos: solo lectura, oculto, etc.'
+    T = 'Fechas: creacion y modificacion'
+    S = 'Seguridad: permisos NTFS'
+    O = 'Dueño del archivo'
+    U = 'Informacion de auditoria (SACL)'
+}
+$script:attrLetterMeaning = @{
+    R = 'Solo lectura'
+    A = 'Archivo (marca de pendiente de respaldo)'
+    S = 'Sistema'
+    H = 'Oculto'
+    C = 'Comprimido'
+    N = 'No indexado para busqueda'
+    E = 'Cifrado (EFS)'
+    T = 'Temporal'
+    O = 'Sin conexion (Offline)'
+}
+
 
 
 
@@ -204,6 +233,8 @@ function Add-AttrRow {
 # ------------------------------------------------------------------
 $sourceBox = New-PathPicker -LabelText "Carpeta origen:" -Y 20
 $destBox   = New-PathPicker -LabelText "Carpeta destino:" -Y 55
+$script:tooltip.SetToolTip($sourceBox, "La carpeta desde donde se copian los archivos. No se modifica salvo que actives Mover o Purgar.")
+$script:tooltip.SetToolTip($destBox, "La carpeta donde terminan los archivos copiados. Se crea automaticamente si no existe.")
 
 # ------------------------------------------------------------------
 # Pestañas de opciones
@@ -223,94 +254,94 @@ $tabControl.TabPages.AddRange(@($tabGeneral, $tabCopy, $tabFilter, $tabLog, $tab
 
 # --- Pestaña General ---
 $yGen = 15
-Add-Check   $tabGeneral ([ref]$yGen) 'MIR'   'Espejo (/MIR): deja el destino identico al origen. BORRA en destino lo que no exista en origen.'
-Add-Check   $tabGeneral ([ref]$yGen) 'PURGE' 'Purgar (/PURGE): borra en destino lo que ya no existe en origen, sin necesidad de espejo completo.'
-Add-Check   $tabGeneral ([ref]$yGen) 'MOV'   'Mover archivos (/MOV): borra cada archivo del origen despues de copiarlo.'
-Add-Check   $tabGeneral ([ref]$yGen) 'MOVE'  'Mover todo (/MOVE): borra archivos Y carpetas del origen despues de copiar.'
-Add-Check   $tabGeneral ([ref]$yGen) 'E'     'Copiar subcarpetas, incluidas las vacias (/E)' '' $true
-Add-Check   $tabGeneral ([ref]$yGen) 'S'     'Copiar subcarpetas, sin incluir las vacias (/S)'
-Add-NumRow  $tabGeneral ([ref]$yGen) 'LEV'   'Copiar solo N niveles de subcarpetas (/LEV:n, 0 = sin limite)' 0 100 0
-Add-Check   $tabGeneral ([ref]$yGen) 'Z'     'Modo reanudable, recomendado en redes inestables (/Z)'
-Add-Check   $tabGeneral ([ref]$yGen) 'B'     'Modo respaldo, copia archivos protegidos si tienes permisos de backup (/B)'
-Add-Check   $tabGeneral ([ref]$yGen) 'ZB'    'Reanudable, y si falla usa modo respaldo automaticamente (/ZB)'
-Add-Check   $tabGeneral ([ref]$yGen) 'J'     'Copia sin bufer, mas rapido con archivos grandes (/J)'
-Add-Check   $tabGeneral ([ref]$yGen) 'SL'    'Copiar el enlace simbolico en si, no el archivo al que apunta (/SL)'
-Add-Check   $tabGeneral ([ref]$yGen) 'MT_ON' 'Usar copia multihilo, mas rapido con muchos archivos chicos (/MT)'
-Add-NumRow  $tabGeneral ([ref]$yGen) 'MT_N'  'Cantidad de hilos simultaneos (solo se usa si /MT esta activado)' 1 128 8
-Add-NumRow  $tabGeneral ([ref]$yGen) 'IPG'   'Espacio entre paquetes en milisegundos, para no saturar la red (/IPG:n, 0 = desactivado)' 0 10000 0
+Add-Check   $tabGeneral ([ref]$yGen) 'MIR'   'Espejo (/MIR): deja el destino identico al origen. BORRA en destino lo que no exista en origen.' 'La forma mas comun de sincronizar un respaldo: si borras algo en el origen, tambien se borra en el destino.'
+Add-Check   $tabGeneral ([ref]$yGen) 'PURGE' 'Purgar (/PURGE): borra en destino lo que ya no existe en origen, sin necesidad de espejo completo.' 'A diferencia de Espejo, no copia archivos nuevos si no marcas tambien alguna opcion de subcarpetas.'
+Add-Check   $tabGeneral ([ref]$yGen) 'MOV'   'Mover archivos (/MOV): borra cada archivo del origen despues de copiarlo.' 'Util para "mover" una carpeta grande sin terminar con dos copias mientras se hace la copia.'
+Add-Check   $tabGeneral ([ref]$yGen) 'MOVE'  'Mover todo (/MOVE): borra archivos Y carpetas del origen despues de copiar.' 'Como Mover archivos, pero ademas elimina las carpetas vacias que van quedando en el origen.'
+Add-Check   $tabGeneral ([ref]$yGen) 'E'     'Copiar subcarpetas, incluidas las vacias (/E)' 'Marcada por defecto: sin esta opcion, Robocopy solo copia los archivos del nivel superior de la carpeta.' $true
+Add-Check   $tabGeneral ([ref]$yGen) 'S'     'Copiar subcarpetas, sin incluir las vacias (/S)' 'Si tienes carpetas vacias que no te interesa respaldar, esto ahorra tiempo y espacio.'
+Add-NumRow  $tabGeneral ([ref]$yGen) 'LEV'   'Copiar solo N niveles de subcarpetas (/LEV:n, 0 = sin limite)' 0 100 0 'Por ejemplo, con 1 solo copia el primer nivel de subcarpetas sin entrar mas profundo.'
+Add-Check   $tabGeneral ([ref]$yGen) 'Z'     'Modo reanudable, recomendado en redes inestables (/Z)' 'Si la copia se corta a mitad de un archivo grande, la retoma donde quedo en vez de empezar de nuevo.'
+Add-Check   $tabGeneral ([ref]$yGen) 'B'     'Modo respaldo, copia archivos protegidos si tienes permisos de backup (/B)' 'Requiere permisos de administrador o de operador de copias de seguridad en Windows.'
+Add-Check   $tabGeneral ([ref]$yGen) 'ZB'    'Reanudable, y si falla usa modo respaldo automaticamente (/ZB)' 'Recomendado para copias largas por red: intenta el modo normal, y si falla usa respaldo.'
+Add-Check   $tabGeneral ([ref]$yGen) 'J'     'Copia sin bufer, mas rapido con archivos grandes (/J)' 'Pensado para archivos muy grandes (videos, imagenes de disco) en discos rapidos o SSD.'
+Add-Check   $tabGeneral ([ref]$yGen) 'SL'    'Copiar el enlace simbolico en si, no el archivo al que apunta (/SL)' 'Sin esto, Robocopy copiaria el archivo real al que apunta el enlace, no el enlace en si.'
+Add-Check   $tabGeneral ([ref]$yGen) 'MT_ON' 'Usar copia multihilo, mas rapido con muchos archivos chicos (/MT)' 'No ayuda con un solo archivo gigante: el beneficio se nota con muchos archivos pequeños.'
+Add-NumRow  $tabGeneral ([ref]$yGen) 'MT_N'  'Cantidad de hilos simultaneos (solo se usa si /MT esta activado)' 1 128 8 'El valor por defecto de Windows es 8. Mas hilos no siempre es mas rapido: depende del disco y la red.'
+Add-NumRow  $tabGeneral ([ref]$yGen) 'IPG'   'Espacio entre paquetes en milisegundos, para no saturar la red (/IPG:n, 0 = desactivado)' 0 10000 0 'Un valor como 10 o 20 puede evitar que la copia sature toda la conexion de una oficina.'
 
 # --- Pestaña Copiado ---
 $yCopy = 15
-Add-AttrRow $tabCopy ([ref]$yCopy) 'COPY'   "Que copiar de archivos (/COPY)`nD=Datos A=Atributos T=Fechas S=Seguridad O=Dueño U=Auditoria" @('D','A','T','S','O','U') @('D','A','T')
-Add-AttrRow $tabCopy ([ref]$yCopy) 'DCOPY'  "Que copiar de carpetas (/DCOPY)`nD=Datos A=Atributos T=Fechas" @('D','A','T') @('D','A')
-Add-Check   $tabCopy ([ref]$yCopy) 'SEC'     'Copiar con seguridad NTFS (/SEC, equivale a /COPY:DATS)'
-Add-Check   $tabCopy ([ref]$yCopy) 'COPYALL' 'Copiar toda la informacion posible (/COPYALL, equivale a /COPY:DATSOU)'
-Add-Check   $tabCopy ([ref]$yCopy) 'NOCOPY'  'No copiar ninguna info de archivo, solo nombres (/NOCOPY, se usa junto a /PURGE)'
-Add-Check   $tabCopy ([ref]$yCopy) 'SECFIX'  'Corregir seguridad en TODOS los archivos, incluso los ya copiados antes (/SECFIX)'
-Add-Check   $tabCopy ([ref]$yCopy) 'TIMFIX'  'Corregir fechas en TODOS los archivos, incluso los ya copiados antes (/TIMFIX)'
-Add-Check   $tabCopy ([ref]$yCopy) 'CREATE'  'Solo crear la estructura de carpetas y archivos vacios, sin contenido (/CREATE)'
-Add-Check   $tabCopy ([ref]$yCopy) 'FAT'     'Usar nombres cortos estilo FAT 8.3 (/FAT)'
-Add-Check   $tabCopy ([ref]$yCopy) 'P256'    'Desactivar soporte de rutas largas, mas de 256 caracteres (/256)'
-Add-AttrRow $tabCopy ([ref]$yCopy) 'APLUS'  "Agregar estos atributos a los archivos copiados (/A+)`nR=Solo lectura A=Archivo S=Sistema H=Oculto C=Comprimido N=No indexado E=Cifrado T=Temporal" @('R','A','S','H','C','N','E','T') @()
-Add-AttrRow $tabCopy ([ref]$yCopy) 'AMINUS' "Quitar estos atributos a los archivos copiados (/A-)" @('R','A','S','H','C','N','E','T') @()
+Add-AttrRow $tabCopy ([ref]$yCopy) 'COPY'   'Que copiar de archivos (/COPY):' @('D','A','T','S','O','U') @('D','A','T') $script:copyLetterMeaning
+Add-AttrRow $tabCopy ([ref]$yCopy) 'DCOPY'  'Que copiar de carpetas (/DCOPY):' @('D','A','T') @('D','A') $script:copyLetterMeaning
+Add-Check   $tabCopy ([ref]$yCopy) 'SEC'     'Copiar con seguridad NTFS (/SEC, equivale a /COPY:DATS)' 'Util cuando el destino debe respetar los mismos permisos de acceso que el origen.'
+Add-Check   $tabCopy ([ref]$yCopy) 'COPYALL' 'Copiar toda la informacion posible (/COPYALL, equivale a /COPY:DATSOU)' 'La opcion mas completa, pero requiere permisos de administrador para copiar dueño y auditoria.'
+Add-Check   $tabCopy ([ref]$yCopy) 'NOCOPY'  'No copiar ninguna info de archivo, solo nombres (/NOCOPY, se usa junto a /PURGE)' 'Pensado para usarlo junto con Purgar, cuando solo quieres borrar sin copiar nada nuevo.'
+Add-Check   $tabCopy ([ref]$yCopy) 'SECFIX'  'Corregir seguridad en TODOS los archivos, incluso los ya copiados antes (/SECFIX)' 'Sin esto, un archivo que Robocopy ve como "ya copiado" no se vuelve a tocar aunque cambien sus permisos.'
+Add-Check   $tabCopy ([ref]$yCopy) 'TIMFIX'  'Corregir fechas en TODOS los archivos, incluso los ya copiados antes (/TIMFIX)' 'Igual que Corregir seguridad, pero para las fechas de creacion y modificacion.'
+Add-Check   $tabCopy ([ref]$yCopy) 'CREATE'  'Solo crear la estructura de carpetas y archivos vacios, sin contenido (/CREATE)' 'Util para preparar el esqueleto de un respaldo antes de copiar el contenido real.'
+Add-Check   $tabCopy ([ref]$yCopy) 'FAT'     'Usar nombres cortos estilo FAT 8.3 (/FAT)' 'Casi nunca se necesita hoy en dia, salvo compatibilidad con sistemas muy antiguos.'
+Add-Check   $tabCopy ([ref]$yCopy) 'P256'    'Desactivar soporte de rutas largas, mas de 256 caracteres (/256)' 'Dejalo desmarcado salvo que tengas errores especificos por rutas demasiado largas.'
+Add-AttrRow $tabCopy ([ref]$yCopy) 'APLUS'  'Agregar estos atributos a los archivos copiados (/A+):' @('R','A','S','H','C','N','E','T') @() $script:attrLetterMeaning
+Add-AttrRow $tabCopy ([ref]$yCopy) 'AMINUS' 'Quitar estos atributos a los archivos copiados (/A-):' @('R','A','S','H','C','N','E','T') @() $script:attrLetterMeaning
 
 # --- Pestaña Filtros ---
 $yFil = 15
-Add-TextRow $tabFilter ([ref]$yFil) 'XF' 'Excluir archivos (/XF) - nombres o comodines separados por espacio, ej: *.tmp *.log' '' '' 400
-Add-TextRow $tabFilter ([ref]$yFil) 'XD' 'Excluir carpetas (/XD) - nombres o rutas separadas por espacio' '' '' 400
-Add-Check   $tabFilter ([ref]$yFil) 'ARCHIVEONLY'  'Copiar solo archivos con el atributo Archivo activado (/A)'
-Add-Check   $tabFilter ([ref]$yFil) 'ARCHIVERESET' 'Igual al anterior, pero quita el atributo Archivo del origen despues (/M)'
-Add-AttrRow $tabFilter ([ref]$yFil) 'IA' "Incluir solo archivos con estos atributos (/IA)" @('R','A','S','H','C','N','E','T','O') @()
-Add-AttrRow $tabFilter ([ref]$yFil) 'XA' "Excluir archivos con estos atributos (/XA)" @('R','A','S','H','C','N','E','T','O') @()
-Add-Check   $tabFilter ([ref]$yFil) 'XC' 'Excluir archivos Cambiados, mismo tamaño distinta fecha (/XC)'
-Add-Check   $tabFilter ([ref]$yFil) 'XN' 'Excluir archivos mas Nuevos en el destino (/XN)'
-Add-Check   $tabFilter ([ref]$yFil) 'XO' 'Excluir archivos mas antiguos en destino, no actualizarlos (/XO)'
-Add-Check   $tabFilter ([ref]$yFil) 'XX' 'Excluir archivos y carpetas extra que sobran en destino (/XX)'
-Add-Check   $tabFilter ([ref]$yFil) 'XL' 'Excluir archivos y carpetas solitarias, que solo existen en un lado (/XL)'
-Add-Check   $tabFilter ([ref]$yFil) 'IS' 'Incluir archivos identicos en el reporte (/IS)'
-Add-Check   $tabFilter ([ref]$yFil) 'IT' 'Incluir archivos con mismo contenido pero atributos distintos (/IT)'
-Add-TextRow $tabFilter ([ref]$yFil) 'MAXSIZE' 'Tamaño maximo en bytes (/MAX:n) - excluye archivos mas grandes'
-Add-TextRow $tabFilter ([ref]$yFil) 'MINSIZE' 'Tamaño minimo en bytes (/MIN:n) - excluye archivos mas chicos'
-Add-TextRow $tabFilter ([ref]$yFil) 'MAXAGE'  'Antiguedad maxima, en dias o fecha AAAAMMDD (/MAXAGE:n)'
-Add-TextRow $tabFilter ([ref]$yFil) 'MINAGE'  'Antiguedad minima, en dias o fecha AAAAMMDD (/MINAGE:n)'
-Add-TextRow $tabFilter ([ref]$yFil) 'MAXLAD'  'Ultimo acceso maximo, en dias o fecha (/MAXLAD:n)'
-Add-TextRow $tabFilter ([ref]$yFil) 'MINLAD'  'Ultimo acceso minimo, en dias o fecha (/MINLAD:n)'
-Add-Check   $tabFilter ([ref]$yFil) 'XJ'  'Excluir puntos de union / junctions (/XJ)'
-Add-Check   $tabFilter ([ref]$yFil) 'FFT' 'Asumir fechas estilo FAT, con 2 segundos de margen (/FFT)'
-Add-Check   $tabFilter ([ref]$yFil) 'DST' 'Compensar diferencia de 1 hora por horario de verano (/DST)'
+Add-TextRow $tabFilter ([ref]$yFil) 'XF' 'Excluir archivos (/XF) - nombres o comodines separados por espacio, ej: *.tmp *.log' '' 'Ejemplo: escribe *.tmp *.log Thumbs.db para saltarte archivos temporales y miniaturas.' 400
+Add-TextRow $tabFilter ([ref]$yFil) 'XD' 'Excluir carpetas (/XD) - nombres o rutas separadas por espacio' '' 'Ejemplo: escribe node_modules .git para saltarte carpetas tecnicas que no necesitas respaldar.' 400
+Add-Check   $tabFilter ([ref]$yFil) 'ARCHIVEONLY'  'Copiar solo archivos con el atributo Archivo activado (/A)' 'Windows marca este atributo automaticamente en archivos nuevos o recien modificados.'
+Add-Check   $tabFilter ([ref]$yFil) 'ARCHIVERESET' 'Igual al anterior, pero quita el atributo Archivo del origen despues (/M)' 'Ideal para respaldos incrementales: cada corrida solo copia lo que cambio desde la ultima vez.'
+Add-AttrRow $tabFilter ([ref]$yFil) 'IA' 'Incluir solo archivos con estos atributos (/IA):' @('R','A','S','H','C','N','E','T','O') @() $script:attrLetterMeaning
+Add-AttrRow $tabFilter ([ref]$yFil) 'XA' 'Excluir archivos con estos atributos (/XA):' @('R','A','S','H','C','N','E','T','O') @() $script:attrLetterMeaning
+Add-Check   $tabFilter ([ref]$yFil) 'XC' 'Excluir archivos Cambiados, mismo tamaño distinta fecha (/XC)' 'Un archivo "cambiado" tiene el mismo tamaño y fecha pero contenido distinto (caso poco comun).'
+Add-Check   $tabFilter ([ref]$yFil) 'XN' 'Excluir archivos mas Nuevos en el destino (/XN)' 'Util para no sobrescribir una version mas reciente que ya existe en el destino.'
+Add-Check   $tabFilter ([ref]$yFil) 'XO' 'Excluir archivos mas antiguos en destino, no actualizarlos (/XO)' 'Lo opuesto a excluir los mas nuevos: aqui te saltas los que son mas viejos en el destino.'
+Add-Check   $tabFilter ([ref]$yFil) 'XX' 'Excluir archivos y carpetas extra que sobran en destino (/XX)' 'Con esto activado, Robocopy nunca borra nada en el destino, ni con Espejo ni con Purgar.'
+Add-Check   $tabFilter ([ref]$yFil) 'XL' 'Excluir archivos y carpetas solitarias, que solo existen en un lado (/XL)' 'Un archivo "solitario" existe solo en el origen o solo en el destino, nunca en ambos.'
+Add-Check   $tabFilter ([ref]$yFil) 'IS' 'Incluir archivos identicos en el reporte (/IS)' 'Por defecto Robocopy no reporta los archivos que ya son identicos; esto los muestra igual.'
+Add-Check   $tabFilter ([ref]$yFil) 'IT' 'Incluir archivos con mismo contenido pero atributos distintos (/IT)' 'Detecta cambios de atributos (como solo lectura) aunque el contenido no haya cambiado.'
+Add-TextRow $tabFilter ([ref]$yFil) 'MAXSIZE' 'Tamaño maximo en bytes (/MAX:n) - excluye archivos mas grandes' '' 'Ejemplo: 104857600 equivale a 100 MB. Util para saltarte archivos muy pesados.'
+Add-TextRow $tabFilter ([ref]$yFil) 'MINSIZE' 'Tamaño minimo en bytes (/MIN:n) - excluye archivos mas chicos' '' 'Util para saltarte archivos vacios o casi vacios que no vale la pena copiar.'
+Add-TextRow $tabFilter ([ref]$yFil) 'MAXAGE'  'Antiguedad maxima, en dias o fecha AAAAMMDD (/MAXAGE:n)' '' 'Ejemplo: escribe 30 para copiar solo archivos modificados en los ultimos 30 dias.'
+Add-TextRow $tabFilter ([ref]$yFil) 'MINAGE'  'Antiguedad minima, en dias o fecha AAAAMMDD (/MINAGE:n)' '' 'Lo opuesto a antiguedad maxima: copia solo archivos con mas de N dias de antiguedad.'
+Add-TextRow $tabFilter ([ref]$yFil) 'MAXLAD'  'Ultimo acceso maximo, en dias o fecha (/MAXLAD:n)' '' 'Se basa en la fecha en que el archivo fue leido por ultima vez, no cuando se modifico.'
+Add-TextRow $tabFilter ([ref]$yFil) 'MINLAD'  'Ultimo acceso minimo, en dias o fecha (/MINLAD:n)' '' 'Util para encontrar archivos que nadie ha tocado en mucho tiempo.'
+Add-Check   $tabFilter ([ref]$yFil) 'XJ'  'Excluir puntos de union / junctions (/XJ)' 'Los junctions son enlaces especiales de carpetas; sin marcar esto, Robocopy los sigue por defecto.'
+Add-Check   $tabFilter ([ref]$yFil) 'FFT' 'Asumir fechas estilo FAT, con 2 segundos de margen (/FFT)' 'Necesario al copiar entre un disco NTFS y uno formateado en FAT32 o exFAT.'
+Add-Check   $tabFilter ([ref]$yFil) 'DST' 'Compensar diferencia de 1 hora por horario de verano (/DST)' 'Util si copias entre equipos que manejan el horario de verano de forma distinta.'
 
 # --- Pestaña Reintentos y Log ---
 $yLog = 15
-Add-NumRow  $tabLog ([ref]$yLog) 'RETRY' 'Reintentos por archivo con error (/R:n)' 0 1000000 3
-Add-NumRow  $tabLog ([ref]$yLog) 'WAIT'  'Espera entre reintentos, en segundos (/W:n)' 0 3600 5
-Add-Check   $tabLog ([ref]$yLog) 'REG'      'Guardar estos reintentos como valores por defecto en el Registro de Windows (/REG)'
-Add-Check   $tabLog ([ref]$yLog) 'TBD'      'Esperar a que los nombres de recurso compartido esten listos (/TBD)'
-Add-Check   $tabLog ([ref]$yLog) 'LISTONLY' 'Solo simular, no copiar ni borrar nada (/L)'
-Add-Check   $tabLog ([ref]$yLog) 'PF'       'Aplicar el horario permitido por archivo, no por pasada completa (/PF)'
-Add-TextRow $tabLog ([ref]$yLog) 'RUNHOURS' 'Horario permitido para copiar, formato hhmm-hhmm (/RH)'
-Add-Check   $tabLog ([ref]$yLog) 'XEXTRA'  'Mostrar todos los archivos extra en el reporte (/X)'
-Add-Check   $tabLog ([ref]$yLog) 'VERBOSE' 'Salida detallada, muestra tambien archivos omitidos (/V)'
-Add-Check   $tabLog ([ref]$yLog) 'TS'      'Incluir fecha/hora de origen en el reporte (/TS)'
-Add-Check   $tabLog ([ref]$yLog) 'FP'      'Incluir ruta completa de archivos en el reporte (/FP)'
-Add-Check   $tabLog ([ref]$yLog) 'BYTES'   'Mostrar tamaños siempre en bytes (/BYTES)'
-Add-Check   $tabLog ([ref]$yLog) 'NS'      'No mostrar tamaños en el reporte (/NS)'
-Add-Check   $tabLog ([ref]$yLog) 'NC'      'No mostrar clase de archivo en el reporte (/NC)'
-Add-Check   $tabLog ([ref]$yLog) 'NFL'     'No listar nombres de archivo en el reporte (/NFL)'
-Add-Check   $tabLog ([ref]$yLog) 'NDL'     'No listar nombres de carpetas en el reporte (/NDL)'
-Add-Check   $tabLog ([ref]$yLog) 'ETA'     'Mostrar tiempo estimado de llegada por archivo (/ETA)'
-Add-Check   $tabLog ([ref]$yLog) 'UNILOG'    'Guardar el log en formato Unicode (/UNILOG en vez de /LOG)'
-Add-Check   $tabLog ([ref]$yLog) 'LOGAPPEND' 'Agregar al log existente en vez de sobreescribirlo (/LOG+)'
-Add-Check   $tabLog ([ref]$yLog) 'NJH' 'No mostrar encabezado del trabajo en el reporte (/NJH)'
+Add-NumRow  $tabLog ([ref]$yLog) 'RETRY' 'Reintentos por archivo con error (/R:n)' 0 1000000 3 'Sin este programa, el valor por defecto de Robocopy es 1 millon de reintentos, lo que puede colgar la copia por horas. 3 es razonable.'
+Add-NumRow  $tabLog ([ref]$yLog) 'WAIT'  'Espera entre reintentos, en segundos (/W:n)' 0 3600 5 'Si copias por red y hay cortes frecuentes, un valor mas alto (10-30 segundos) suele dar mejor resultado.'
+Add-Check   $tabLog ([ref]$yLog) 'REG'      'Guardar estos reintentos como valores por defecto en el Registro de Windows (/REG)' 'Asi no tienes que configurar Reintentos y Espera cada vez que abras el programa.'
+Add-Check   $tabLog ([ref]$yLog) 'TBD'      'Esperar a que los nombres de recurso compartido esten listos (/TBD)' 'Uso poco comun, pensado para scripts que arrancan justo cuando la red todavia se esta conectando.'
+Add-Check   $tabLog ([ref]$yLog) 'LISTONLY' 'Solo simular, no copiar ni borrar nada (/L)' 'Combinalo con Vista previa para revisar exactamente que archivos se moverian antes de hacerlo de verdad.'
+Add-Check   $tabLog ([ref]$yLog) 'PF'       'Aplicar el horario permitido por archivo, no por pasada completa (/PF)' 'Sin esto, el horario se revisa una sola vez al iniciar toda la copia, no por cada archivo.'
+Add-TextRow $tabLog ([ref]$yLog) 'RUNHOURS' 'Horario permitido para copiar, formato hhmm-hhmm (/RH)' '' 'Ejemplo: 2200-0600 para copiar solo de noche y no afectar el uso de la red durante el dia.'
+Add-Check   $tabLog ([ref]$yLog) 'XEXTRA'  'Mostrar todos los archivos extra en el reporte (/X)' 'Por defecto los archivos extra solo se reportan en ciertas combinaciones; esto los muestra siempre.'
+Add-Check   $tabLog ([ref]$yLog) 'VERBOSE' 'Salida detallada, muestra tambien archivos omitidos (/V)' 'Genera un log mas largo, util para diagnosticar por que algo no se copio.'
+Add-Check   $tabLog ([ref]$yLog) 'TS'      'Incluir fecha/hora de origen en el reporte (/TS)' 'Util para auditorias, cuando necesitas saber exactamente cuando se creo o modifico cada archivo.'
+Add-Check   $tabLog ([ref]$yLog) 'FP'      'Incluir ruta completa de archivos en el reporte (/FP)' 'Sin esto, el reporte solo muestra el nombre del archivo, no la carpeta donde esta.'
+Add-Check   $tabLog ([ref]$yLog) 'BYTES'   'Mostrar tamaños siempre en bytes (/BYTES)' 'Por defecto Robocopy redondea a KB, MB o GB; esto muestra el numero exacto.'
+Add-Check   $tabLog ([ref]$yLog) 'NS'      'No mostrar tamaños en el reporte (/NS)' 'Reduce el tamaño del archivo de log si vas a copiar miles de archivos.'
+Add-Check   $tabLog ([ref]$yLog) 'NC'      'No mostrar clase de archivo en el reporte (/NC)' 'La "clase" es la palabra como Nuevo o Mas reciente que aparece junto a cada archivo.'
+Add-Check   $tabLog ([ref]$yLog) 'NFL'     'No listar nombres de archivo en el reporte (/NFL)' 'Log mucho mas corto, pero pierdes el detalle de que archivo especifico se copio.'
+Add-Check   $tabLog ([ref]$yLog) 'NDL'     'No listar nombres de carpetas en el reporte (/NDL)' 'Util si tienes muchisimas carpetas y el log se hace dificil de leer.'
+Add-Check   $tabLog ([ref]$yLog) 'ETA'     'Mostrar tiempo estimado de llegada por archivo (/ETA)' 'Estimacion aproximada; puede no ser exacta si la velocidad de copia varia mucho.'
+Add-Check   $tabLog ([ref]$yLog) 'UNILOG'    'Guardar el log en formato Unicode (/UNILOG en vez de /LOG)' 'Necesario si tus archivos tienen nombres con caracteres especiales o de otros idiomas.'
+Add-Check   $tabLog ([ref]$yLog) 'LOGAPPEND' 'Agregar al log existente en vez de sobreescribirlo (/LOG+)' 'Util si corres la misma copia varias veces y quieres mantener el historial completo.'
+Add-Check   $tabLog ([ref]$yLog) 'NJH' 'No mostrar encabezado del trabajo en el reporte (/NJH)' 'El log queda mas corto, pero pierdes el detalle de con que opciones se corrio la copia.'
 Add-Check   $tabLog ([ref]$yLog) 'NJS' 'No mostrar resumen final del trabajo (/NJS)' 'Sin el resumen final, este programa no puede calcular el resultado ni el codigo de salida.'
 
 # --- Pestaña Avanzado ---
 $yAdv = 15
-Add-TextRow $tabAdv ([ref]$yAdv) 'SAVEJOB' 'Guardar estos parametros como archivo de trabajo (/SAVE:archivo.RCJ)' '' '' 400
+Add-TextRow $tabAdv ([ref]$yAdv) 'SAVEJOB' 'Guardar estos parametros como archivo de trabajo (/SAVE:archivo.RCJ)' '' 'Genera un archivo .RCJ que despues puedes cargar con "Cargar archivo de trabajo" para repetir la misma configuracion.' 400
 Add-TextRow $tabAdv ([ref]$yAdv) 'LOADJOB' 'Cargar parametros desde un archivo de trabajo (/JOB:archivo.RCJ)' '' 'Si usas esto, deja origen y destino vacios arriba, y marca NOSD y NODD mas abajo.' 400
-Add-Check   $tabAdv ([ref]$yAdv) 'NOSD' 'Sin carpeta de origen en la linea de comandos, se toma del job (/NOSD)'
-Add-Check   $tabAdv ([ref]$yAdv) 'NODD' 'Sin carpeta de destino en la linea de comandos, se toma del job (/NODD)'
-Add-Check   $tabAdv ([ref]$yAdv) 'QUIT' 'Solo mostrar los parametros y salir, no copiar nada (/QUIT)'
-Add-TextRow $tabAdv ([ref]$yAdv) 'CUSTOM' 'Flags adicionales personalizados (cualquier otro que no este en las pestañas)' '' '' 400
+Add-Check   $tabAdv ([ref]$yAdv) 'NOSD' 'Sin carpeta de origen en la linea de comandos, se toma del job (/NOSD)' 'Uso avanzado, para cuando la carpeta de origen ya viene definida dentro del archivo .RCJ.'
+Add-Check   $tabAdv ([ref]$yAdv) 'NODD' 'Sin carpeta de destino en la linea de comandos, se toma del job (/NODD)' 'Lo mismo que Sin carpeta de origen, pero para el destino.'
+Add-Check   $tabAdv ([ref]$yAdv) 'QUIT' 'Solo mostrar los parametros y salir, no copiar nada (/QUIT)' 'Util para revisar que el comando generado es el que esperabas, sin arriesgarte a que copie algo.'
+Add-TextRow $tabAdv ([ref]$yAdv) 'CUSTOM' 'Flags adicionales personalizados (cualquier otro que no este en las pestañas)' '' 'Para usuarios avanzados: cualquier opcion de Robocopy que no este disponible como casillero en este programa.' 400
 
 $lblInfoAdv = New-Object System.Windows.Forms.Label
 $lblInfoAdv.Text = "Nota: para que la barra de progreso funcione, este programa siempre agrega /NP y /TEE al comando (no cambian el resultado de la copia)."
@@ -330,6 +361,7 @@ $chkLog.Location = New-Object System.Drawing.Point(15, 488)
 $chkLog.Size = New-Object System.Drawing.Size(135, 24)
 $chkLog.Checked = $true
 $form.Controls.Add($chkLog)
+$script:tooltip.SetToolTip($chkLog, "Genera un archivo de texto con el detalle de la copia: que se copio, que fallo, y el resumen final.")
 
 $txtLogPath = New-Object System.Windows.Forms.TextBox
 $txtLogPath.Anchor = [System.Windows.Forms.AnchorStyles]::Top -bor [System.Windows.Forms.AnchorStyles]::Left -bor [System.Windows.Forms.AnchorStyles]::Right
