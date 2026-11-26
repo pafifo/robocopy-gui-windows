@@ -4,3 +4,6 @@
 # Logs de robocopy generados al usar el programa
 robocopy_log.txt
 *.log
+
+# Secretos del ESP32-S3 (WiFi, claves): nunca subir
+ventilador-esp32s3/secrets.yaml
